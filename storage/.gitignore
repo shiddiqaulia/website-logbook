@@ -1,0 +1,5 @@
+/database-config.php
+/logbook.sqlite
+/logbook.sqlite-*
+/translation/models/
+/translation/node_modules/
