@@ -1,5 +1,15 @@
 # Logbook Operasional
 
+### Impor Excel aset
+
+Super Admin dapat memilih Impor Excel di Data Laptop, Data Aset Enterprise IT, EIT Pakai, atau Rusak. Unduh template dari halaman tujuan. Gunakan .xlsx berisi nilai tanpa rumus, maksimal 5 MB dan 2.000 aset. Jika terdapat beberapa sheet, hanya sheet dengan nama halaman tujuan yang diimpor. Kode yang sudah ada dilewati, begitu juga nomor seri ganda di Enterprise IT. Baris tidak valid membatalkan seluruh impor. Riwayat dicatat otomatis.
+
+Pembaca lokal membutuhkan Python 3 dengan openpyxl (pasang dengan `python -m pip install openpyxl`). Atur `LOGBOOK_PYTHON` atau buat `storage/excel-config.php` yang mengembalikan lokasi python.exe. PHP perlu mengaktifkan proc_open.
+
+Pada instalasi lama, impor `storage/summary-migration.sql` sebagai administrator database. Di menu Summary, pilih bulan, klik Tampilkan, lalu isi Ringkasan Bulanan. Periksa terjemahan otomatis dan simpan sebelum memilih Unduh Word. Setiap akun memiliki ringkasan sendiri per bulan untuk semua kategori. Simpan aset sampul di `storage/monthly-cover.png`.
+
+Untuk instalasi lama yang belum memiliki tabel aset, pilih database Logbook di phpMyAdmin sebagai administrator database dan impor hanya `storage/assets-migration.sql`. Skrip ini menambahkan tabel yang belum ada tanpa menghapus data. Akun aplikasi tidak memerlukan hak CREATE. Saat halaman aset pertama dibuka, data lokal dari `storage/assets-source.php` diimpor jika tabel inventaris kosong dan berkas tersedia.
+
 Aplikasi PHP dan MariaDB untuk mencatat kegiatan, melihat laporan satu unit, dan mengekspor rekap bulanan ke Word. Terjemahan Indonesia–Inggris diproses di server dengan Node.js dan model ONNX lokal.
 
 ## Menjalankan di Windows dengan XAMPP

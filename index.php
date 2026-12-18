@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 date_default_timezone_set('Asia/Jakarta');
-const CATEGORIES = ['activity' => 'Activity', 'preventive' => 'Preventive Activity', 'corrective' => 'Corrective Activity'];
+const CATEGORIES = ['general_activity' => 'General Activity', 'preventive' => 'Preventive Activity', 'corrective' => 'Corrective Activity'];
 const IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png'];
 require __DIR__ . '/accounts.php';
 require __DIR__ . '/database.php';
@@ -41,6 +41,9 @@ function pageUrl(string $tab, string $month): string {
 function reportEntries(array $entries, string $scope): array {
     if ($scope === 'all') return $entries;
     return array_values(array_filter($entries, fn($entry) => $entry['category'] === $scope));
+}
+function normalizeCategory(mixed $category): mixed {
+    return $category === 'activity' ? 'general_activity' : $category;
 }
 $action = $_SERVER['REQUEST_METHOD'] === 'POST' ? postString('action') : '';
 $user = null;
@@ -106,17 +109,24 @@ if ($action === 'translate') {
     require __DIR__ . '/translation.php';
     translateRequest();
 }
-$tab = is_string($_GET['tab'] ?? null) ? $_GET['tab'] : 'activity';
-if (!isset(CATEGORIES[$tab]) && !in_array($tab, ['reports', 'profile', 'users'], true)) $tab = 'activity';
+$tab = is_string($_GET['tab'] ?? null) ? normalizeCategory($_GET['tab']) : 'general_activity';
+require_once __DIR__ . '/assets.php';
+if (isset(ASSET_PAGES[$tab])) {
+    if (!$isAdmin) { http_response_code(403); exit('Akses khusus Super Admin.'); }
+} elseif (!isset(CATEGORIES[$tab]) && !in_array($tab, ['reports', 'manual-report', 'profile', 'users'], true)) $tab = 'general_activity';
 if ($tab === 'users' && !$isAdmin) { http_response_code(403); exit('Akses khusus Super Admin.'); }
 $month = $_GET['month'] ?? date('Y-m');
 if (!is_string($month) || !preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $month)) $month = date('Y-m');
 $monthName = period($month);
-$reportScope = $_GET['detail'] ?? '';
+$reportScope = normalizeCategory($_GET['detail'] ?? '');
 if ($tab !== 'reports' || !is_string($reportScope) || ($reportScope !== 'all' && !isset(CATEGORIES[$reportScope]))) {
     $reportScope = '';
 }
 $base = pageUrl($tab, $month);
+if (isset(ASSET_PAGES[$tab])) {
+    require __DIR__ . '/asset-page.php';
+    exit;
+}
 $returnUrl = $base . ($reportScope ? '&detail=' . $reportScope : '');
 
 if ($tab === 'profile' || $tab === 'users') {
@@ -153,19 +163,75 @@ $query = $db->prepare('SELECT a.*, u.name AS author FROM activities a LEFT JOIN 
     WHERE a.date BETWEEN ? AND ?' . $scopeSql . ' ORDER BY a.date, a.id');
 $query->execute([$month . '-01', $month . '-31', ...$scopeParams]);
 $all = $query->fetchAll(PDO::FETCH_ASSOC);
+foreach ($all as &$entry) $entry['category'] = normalizeCategory($entry['category']);
+unset($entry);
+$summary = [];
+$summaryError = '';
+$summaryAvailable = $canAdd || $isAdmin;
+if (($tab === 'reports' || isset($_GET['export'])) && $summaryAvailable) {
+    require_once __DIR__.'/summary.php';
+    try {
+        $summary = loadSummary($db, $user['id'], $month);
+    } catch (PDOException $ex) {
+        if ($ex->getCode() !== '42S02') throw $ex;
+        $summaryAvailable = false;
+        $summaryError = 'Ringkasan belum tersedia. Administrator perlu mengimpor storage/summary-migration.sql.';
+    }
+}
+if ($tab === 'manual-report') {
+    require_once __DIR__.'/manual-report.php';
+    $manualError = '';
+    try { $manual = loadManualReport($db, (int)$user['id'], $month); }
+    catch (PDOException $ex) {
+        if ($ex->getCode() !== '42S02') throw $ex;
+        $manual = [];
+        $manualError = 'Fitur belum siap. Administrator perlu mengimpor storage/manual-report-migration.sql.';
+    }
+    if ($action === 'save-manual-report') {
+        if (!validToken() || (!$canAdd && !$isAdmin)) { http_response_code(403); exit('Akses ditolak.'); }
+        try {
+            $manual = submittedManualReport();
+            saveManualReport($db, (int)$user['id'], $month, $manual);
+            $_SESSION['notice'] = 'Laporan bulanan tersimpan.';
+            header('Location: '.pageUrl('manual-report', $month), true, 303);
+            exit;
+        } catch (InvalidArgumentException $ex) { $manualError = $ex->getMessage(); }
+        catch (PDOException $ex) { $manualError = 'Penyimpanan gagal. Pastikan tabel laporan sudah diimpor.'; }
+    }
+}
 if (isset($_GET['export'])) {
-    $scope = $_GET['export'];
-    if ($scope !== 'all' && (!is_string($scope) || !isset(CATEGORIES[$scope]))) {
+    $scope = normalizeCategory($_GET['export']);
+    if ($scope !== 'all' && $scope !== 'manual' && (!is_string($scope) || !isset(CATEGORIES[$scope]))) {
         http_response_code(400); exit('Kategori laporan tidak valid.');
     }
+    if ($scope === 'manual') {
+        if ($tab !== 'manual-report') { http_response_code(400); exit('Permintaan tidak valid.'); }
+        if (!$manual) { http_response_code(422); exit('Isi dan simpan laporan sebelum mengunduh Word.'); }
+        require __DIR__ . '/monthly-template-word.php';
+        downloadMonthlyTemplate($db, $all, $month, $monthName, $manual);
+    }
     require __DIR__ . '/word.php';
-    downloadReport($db, $all, $month, $monthName, $scope);
+    downloadReport($db, $all, $month, $monthName, $scope, $summary);
 }
 
 $error = '';
 $form = null;
 $formEvidence = [];
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($action === 'save-summary' && $tab === 'reports') {
+    if (!validToken() || !$summaryAvailable) { http_response_code(403); exit('Akses ditolak. Muat ulang halaman.'); }
+    try {
+        $summary = submittedSummary();
+        saveSummary($db, $user['id'], $month, $summary);
+        $_SESSION['notice'] = "Ringkasan $monthName tersimpan dan siap diunduh di Word.";
+        header('Location: '.$returnUrl, true, 303);
+        exit;
+    } catch (InvalidArgumentException $ex) {
+        $summaryError = $ex->getMessage();
+    } catch (Throwable $ex) {
+        error_log('Gagal menyimpan ringkasan: '.$ex->getCode());
+        $summaryError = 'Ringkasan belum tersimpan. Coba lagi.';
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $action !== 'save-manual-report') {
     $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
     if (!validToken()) { http_response_code(403); exit('Permintaan tidak valid atau lampiran terlalu besar.'); }
     if (!$isAdmin && ($id || $action === 'delete')) {
@@ -184,6 +250,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach (['category','date','title','details','english'] as $field) {
         $form[$field] = is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
     }
+    $form['category'] = normalizeCategory($form['category']);
     try {
         if ($action === 'delete') {
             $query = $db->prepare('DELETE FROM activities WHERE id = ?');
@@ -273,7 +340,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $query = $db->prepare('SELECT * FROM activities WHERE id=?');
     $query->execute([filter_var($_GET['edit'], FILTER_VALIDATE_INT) ?: 0]);
     $form = $query->fetch(PDO::FETCH_ASSOC) ?: null;
-    if ($form) $formEvidence = attachments($db, (int)$form['id']);
+    if ($form) {
+        $form['category'] = normalizeCategory($form['category']);
+        $formEvidence = attachments($db, (int)$form['id']);
+    }
     else { http_response_code(404); $error = 'Kegiatan tidak ditemukan.'; }
 }
 $notice = $_SESSION['notice'] ?? '';
@@ -282,5 +352,5 @@ $counts = array_fill_keys(array_keys(CATEGORIES), 0);
 foreach ($all as $entry) $counts[$entry['category']]++;
 $visible = array_filter($all, fn($row) => $row['category'] === $tab);
 $defaultDate = $month === date('Y-m') ? date('Y-m-d') : $month . '-01';
-$pageTitle = CATEGORIES[$tab] ?? ($reportScope ? 'Detail Laporan' : 'Laporan Bulanan');
+$pageTitle = CATEGORIES[$tab] ?? ($tab === 'manual-report' ? 'Laporan Bulanan Manual' : ($reportScope ? 'Detail Laporan' : 'Laporan Bulanan'));
 require __DIR__ . '/view.php';

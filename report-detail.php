@@ -19,7 +19,7 @@ foreach (reportEntries($all, $reportScope) as $entry) {
             <?php foreach ($days as $date => $rows): ?>
                 <tbody role="rowgroup">
                 <?php foreach ($rows as $position => $entry): ?>
-                    <tr role="row">
+                    <tr role="row" id="entry-<?= (int)$entry['id'] ?>">
                         <?php if ($position === 0): ?>
                             <th scope="rowgroup" role="rowheader" rowspan="<?= count($rows) ?>">
                                 <time datetime="<?= e($date) ?>" lang="en"><?= e((new DateTimeImmutable($date))->format('l, j F Y')) ?></time>

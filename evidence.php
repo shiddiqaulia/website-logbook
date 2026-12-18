@@ -2,10 +2,12 @@
 <!doctype html>
 <html lang="id">
 <head>
-    <meta charset="utf-8">
+        <link rel="icon" type="image/png" href="favicon.png">
+<meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Foto Eviden · Logbook</title>
     <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
+<link rel="stylesheet" href="dashboard.css?v=<?= filemtime(__DIR__.'/dashboard.css') ?>">
 </head>
 <body class="evidence-page">
     <main>

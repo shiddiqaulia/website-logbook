@@ -2,9 +2,21 @@
 if (!isset($user, $base)) { http_response_code(404); exit; }
 $manage = $tab === 'users';
 $error = '';
-if ($manage && $_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($manage || $action === 'update-profile')) {
     try {
         if (!validToken()) { http_response_code(403); throw new InvalidArgumentException('Sesi berakhir. Muat ulang halaman.'); }
+        if (!$manage && $action === 'update-profile') {
+            $name = trim(postString('name'));
+            if ($name === '' || mb_strlen($name) > 120) {
+                throw new InvalidArgumentException('Nama wajib diisi dan maksimal 120 karakter.');
+            }
+            $query = $db->prepare('UPDATE users SET name = ? WHERE id = ?');
+            $query->execute([$name, $user['id']]);
+            if (!$query->rowCount()) throw new InvalidArgumentException('Nama belum berubah atau pengguna tidak ditemukan.');
+            $_SESSION['notice'] = 'Nama profil berhasil diperbarui.';
+            header('Location: ' . $base, true, 303);
+            exit;
+        }
         $unit = postString('unit');
         if ($unit !== '' && !isset(UNITS[$unit])) throw new InvalidArgumentException('Unit tidak valid.');
         $unit = $unit === '' ? null : $unit;
@@ -40,17 +52,24 @@ $members = $manage ? $db->query('SELECT id, name, email, role, unit FROM users O
 <!doctype html>
 <html lang="id">
 <head>
-    <meta charset="utf-8">
+        <link rel="icon" type="image/png" href="favicon.png">
+<meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($title) ?> · Logbook</title>
     <link rel="stylesheet" href="style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
+    <link rel="stylesheet" href="bootstrap-icons/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="dashboard.css?v=<?= filemtime(__DIR__.'/dashboard.css') ?>">
 </head>
-<body>
+<body class="logbook-dashboard<?= $manage ? '' : ' profile-page' ?>">
 <?php require __DIR__ . '/sidebar.php'; ?>
 <div class="workspace">
-    <header class="topbar"><strong><?= e($title) ?></strong><a href="<?= e(pageUrl('profile', $month)) ?>"><?= e($user['name']) ?></a></header>
+    <?php require __DIR__.'/topbar.php'; ?>
     <main>
-        <section class="hero"><div><h1><?= e($title) ?></h1><p><?= $manage ? 'Buat akun dan atur email serta unit pengguna.' : 'Informasi akun yang sedang masuk.' ?></p></div></section>
+        <?php if ($manage): ?>
+            <header class="page-header"><h1><?= e($title) ?></h1></header>
+        <?php else: ?>
+            <header class="dashboard-title profile-title"><h1>Profil</h1><p>Informasi akun Anda.</p></header>
+        <?php endif; ?>
         <?php if ($notice): ?><p class="message success" role="status"><?= e($notice) ?></p><?php endif; ?>
         <?php if ($error): ?><p class="message error" role="alert"><?= e($error) ?></p><?php endif; ?>
         <?php if ($manage): ?>
@@ -72,7 +91,7 @@ $members = $manage ? $db->query('SELECT id, name, email, role, unit FROM users O
             <section class="panel account-panel">
                 <h2>Daftar pengguna</h2>
                 <?php foreach ($members as $member): ?>
-                    <form method="post" action="<?= e($base) ?>" class="account-form member-row">
+                    <form method="post" action="<?= e($base) ?>" class="account-form member-row" id="user-<?= (int)$member['id'] ?>">
                         <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
                         <input type="hidden" name="action" value="update-user">
                         <input type="hidden" name="user_id" value="<?= (int)$member['id'] ?>">
@@ -87,18 +106,32 @@ $members = $manage ? $db->query('SELECT id, name, email, role, unit FROM users O
                 <?php endforeach; ?>
             </section>
         <?php else: ?>
-            <section class="panel account-panel">
-                <h2><?= e($user['name']) ?></h2>
-                <dl class="profile-details">
-                    <div><dt>Email</dt><dd><?= e($user['email']) ?></dd></div>
-                    <div><dt>Peran</dt><dd><?= $isAdmin ? 'Super Admin' : 'Anggota' ?></dd></div>
-                    <div><dt>Unit</dt><dd><?= e(UNITS[$user['unit']] ?? 'Belum ditetapkan') ?></dd></div>
-                </dl>
-                <form method="post" action="<?= e($base) ?>">
-                    <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
-                    <input type="hidden" name="action" value="logout">
-                    <button type="submit" class="secondary">Keluar</button>
-                </form>
+            <section class="profile-layout" aria-labelledby="profile-info">
+                <div class="profile-identity">
+                    <span class="avatar profile-avatar" aria-hidden="true"></span>
+                    <p><?= e($user['name']) ?></p>
+                </div>
+                <div class="profile-info">
+                    <div class="profile-info-heading">
+                        <h2 id="profile-info">Informasi Pengguna</h2>
+                    </div>
+                    <form method="post" action="<?= e($base) ?>" class="profile-name-form">
+                        <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
+                        <input type="hidden" name="action" value="update-profile">
+                        <label>Nama lengkap<input name="name" maxlength="120" autocomplete="name" value="<?= e($user['name']) ?>" required></label>
+                        <button type="submit" class="primary">Simpan nama</button>
+                    </form>
+                    <dl class="profile-details">
+                        <div><dt><span class="profile-mark email-mark" aria-hidden="true">&#9993;</span>Email</dt><dd><?= e($user['email']) ?></dd></div>
+                        <div><dt><span class="profile-mark" aria-hidden="true"><span class="avatar"></span></span>Peran</dt><dd><?= $isAdmin ? 'Super Admin' : 'Anggota' ?></dd></div>
+                        <div><dt><span class="profile-mark category-mark activity" aria-hidden="true"></span>Unit</dt><dd><?= e(UNITS[$user['unit']] ?? 'Belum ditetapkan') ?></dd></div>
+                    </dl>
+                    <form method="post" action="<?= e($base) ?>">
+                        <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
+                        <input type="hidden" name="action" value="logout">
+                        <button type="submit" class="primary profile-logout"><span aria-hidden="true">&#10140;</span> Keluar</button>
+                    </form>
+                </div>
             </section>
         <?php endif; ?>
     </main>
