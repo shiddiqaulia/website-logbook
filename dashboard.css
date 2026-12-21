@@ -358,6 +358,48 @@ body.logbook-dashboard.sidebar-collapsed {grid-template-columns:68px minmax(0,1f
 }
 
 /* Shared modern interaction layer */
+.summary-page main > .panel { margin-bottom:24px; }
+.summary-page .summary-import {
+    display:grid;
+    grid-template-columns:minmax(0,2fr) minmax(220px,1fr) auto;
+    align-items:end;
+    gap:22px;
+    padding:26px;
+}
+.summary-page .summary-import label { display:grid; gap:10px; min-width:0; }
+.summary-page .summary-import input,
+.summary-page .summary-import select { width:100%; min-height:44px; }
+.summary-page .summary-import small { grid-column:1/-1; line-height:1.65; color:var(--muted); }
+.summary-page .summary-import button { min-height:44px; }
+.summary-page .summary-editor > summary { padding:22px 24px; }
+.summary-page #summary-form { display:grid; gap:24px; padding:0 24px 24px; }
+.summary-page #summary-form fieldset { padding:22px; display:grid; gap:18px; border:1px solid var(--line); border-radius:12px; }
+.summary-page #summary-form label { display:grid; gap:9px; }
+.summary-page #summary-form .form-grid { gap:14px 22px; }
+.summary-page .dashboard-panel .panel-head { padding:24px 8px; gap:22px; align-items:flex-start; }
+.summary-page .dashboard-panel .toolbar { gap:12px; justify-content:flex-end; }
+.summary-page .report-row { padding:22px 12px; gap:22px; }
+.summary-page .report-actions { display:flex; flex-wrap:wrap; gap:12px; }
+.summary-page .report-danger { color:#b42336; border-color:#efc7cd; background:#fff; }
+.summary-page .report-danger:hover { background:#fff3f4; border-color:#dc8e9b; }
+.summary-page .report-danger-fill { background:#b42336; border-color:#b42336; }
+.summary-page .report-danger-fill:hover { background:#941d2c; border-color:#941d2c; }
+#clear-recap-dialog { width:min(560px,calc(100% - 32px)); }
+#clear-recap-dialog form { display:grid; gap:20px; }
+#clear-recap-dialog p { margin:0; line-height:1.6; }
+#clear-recap-dialog .recap-confirm { display:flex; align-items:flex-start; gap:10px; line-height:1.5; }
+#clear-recap-dialog .recap-confirm input { width:18px; height:18px; margin-top:3px; flex-shrink:0; }
+@media(max-width:1000px) {
+    .summary-page .summary-import { grid-template-columns:minmax(0,1fr); padding:22px; }
+    .summary-page .dashboard-panel .toolbar { justify-content:flex-start; }
+}
+@media(max-width:600px) {
+    .summary-page #summary-form { padding-inline:16px; }
+    .summary-page #summary-form .form-grid { grid-template-columns:minmax(0,1fr); }
+    .summary-page #summary-form fieldset { padding:16px; }
+    .summary-page .report-row { flex-wrap:wrap; }
+    .summary-page .report-actions { width:100%; }
+}
 @media (min-width: 761px) {
     body.logbook-dashboard {
         transition: grid-template-columns .24s ease;

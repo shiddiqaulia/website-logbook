@@ -1,5 +1,17 @@
 (() => {
+    const clearDialog = document.querySelector('#clear-recap-dialog');
+    document.querySelector('#open-clear-recap')?.addEventListener('click', () => {
+        clearDialog.querySelector('form').reset();
+        clearDialog.showModal();
+    });
+    document.querySelector('#cancel-clear-recap')?.addEventListener('click', () => clearDialog.close());
+    clearDialog?.querySelector('form').addEventListener('submit', () => {
+        const button = clearDialog.querySelector('[type="submit"]');
+        button.disabled = true;
+        button.textContent = 'Menghapus data…';
+    });
     const form = document.querySelector('#summary-form');
+    if (!form) return;
     let queue = Promise.resolve();
     function bindPair(group) {
         const [source, target] = group.querySelectorAll('input, textarea');

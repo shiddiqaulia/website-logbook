@@ -14,7 +14,7 @@ if (!isset($db)) { http_response_code(404); exit; }
 <script src="activity-list.js?v=<?= filemtime(__DIR__.'/activity-list.js') ?>" defer></script>
 <link rel="stylesheet" href="dashboard.css?v=<?= filemtime(__DIR__.'/dashboard.css') ?>">
 </head>
-<body class="logbook-dashboard<?= in_array($tab, ['reports','manual-report'], true) ? ' monthly-report' : '' ?>">
+<body class="logbook-dashboard<?= in_array($tab, ['reports','manual-report'], true) ? ' monthly-report' : '' ?><?= $tab==='reports' ? ' summary-page' : '' ?>">
 <?php require __DIR__ . '/sidebar.php'; ?>
 <div class="workspace">
     <?php require __DIR__.'/topbar.php'; ?>
@@ -77,7 +77,14 @@ if (!isset($db)) { http_response_code(404); exit; }
         <?php if ($error && !$form): ?><p class="message error" role="alert"><?= e($error) ?></p><?php endif; ?>
         <?php if ($summaryError): ?><p class="message error" role="alert"><?= e($summaryError) ?></p><?php endif; ?>
         <?php if ($tab === 'reports' && $summaryAvailable): ?>
-            <details class="panel summary-editor" <?= $summaryError ? 'open' : '' ?>>
+            <form method="post" enctype="multipart/form-data" class="panel summary-import" action="<?= e($returnUrl) ?>">
+                <input type="hidden" name="action" value="import-summary"><input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
+                <label>Impor laporan Word / PDF<input type="file" name="report_document" accept=".docx,.pdf" required></label>
+                <label>Jenis kegiatan dari PDF<select name="import_category"><?php foreach(CATEGORIES as $value=>$label): ?><option value="<?= e($value) ?>"><?= e($label) ?></option><?php endforeach; ?></select></label>
+                <button type="submit" class="secondary">Impor Laporan</button>
+                <small>Maksimal 30 MB. PDF mengisi tabel kegiatan sesuai tanggal dokumen dan jenis yang dipilih. Word mengisi formulir ringkasan. Lampiran gambar PDF dapat ditambahkan melalui Edit kegiatan.</small>
+            </form>
+            <details class="panel summary-editor" <?= $summaryError || !empty($summaryImported) ? 'open' : '' ?>>
                 <summary><?= $summary ? 'Edit' : 'Isi' ?> Ringkasan Bulanan · <?= e($monthName) ?></summary>
                 <form method="post" action="<?= e($returnUrl) ?>" id="summary-form">
                     <input type="hidden" name="action" value="save-summary">
@@ -102,7 +109,6 @@ if (!isset($db)) { http_response_code(404); exit; }
                     <div class="dialog-actions"><button class="secondary" type="button" data-add>+ Tambah bagian</button><button class="primary" type="submit">Simpan Ringkasan</button></div>
                 </form>
             </details>
-            <script src="summary.js?v=<?= filemtime(__DIR__.'/summary.js') ?>" defer></script>
         <?php endif; ?>
         <section class="panel dashboard-panel">
             <div class="panel-head">
@@ -127,7 +133,7 @@ if (!isset($db)) { http_response_code(404); exit; }
                     <?php endif; ?>
                     <?php if ($tab === 'reports'): ?>
                         <a class="primary" href="<?= e($base . '&export=' . ($reportScope ?: 'all')) ?>">Unduh Word</a>
-
+                        <?php if ($isAdmin): ?><button class="secondary report-danger" type="button" id="open-clear-recap" <?= !$all ? 'disabled' : '' ?>>Hapus Semua Data Rekap</button><?php endif; ?>
                     <?php endif; ?>
                 </div>
             </div>
@@ -151,6 +157,21 @@ if (!isset($db)) { http_response_code(404); exit; }
                 <?php require __DIR__.'/activity-list.php'; ?>
             <?php endif; ?>
         </section>
+        <?php if ($tab==='reports' && $isAdmin): ?>
+        <dialog id="clear-recap-dialog" aria-labelledby="clear-recap-title">
+            <form method="post" action="<?= e($base) ?>">
+                <h2 id="clear-recap-title">Hapus rekap <?= e($monthName) ?>?</h2>
+                <p>Seluruh <?= count($all) ?> kegiatan dari semua jenis laporan pada periode ini, beserta evidennya, akan dihapus permanen.</p>
+                <p>Data kegiatan pada bulan lain dan isi Ringkasan Bulanan tetap tersimpan.</p>
+                <input type="hidden" name="action" value="clear-report-activities">
+                <input type="hidden" name="token" value="<?= e($_SESSION['token']) ?>">
+                <input type="hidden" name="confirm_month" value="<?= e($month) ?>">
+                <label class="recap-confirm"><input type="checkbox" name="confirm_delete" value="1" required> Saya memahami data periode ini akan dihapus permanen.</label>
+                <div class="dialog-actions"><button class="secondary" type="button" id="cancel-clear-recap">Batal</button><button class="primary report-danger-fill" type="submit">Hapus Data Periode Ini</button></div>
+            </form>
+        </dialog>
+        <?php endif; ?>
+        <?php if ($tab==='reports'): ?><script src="summary.js?v=<?= filemtime(__DIR__.'/summary.js') ?>" defer></script><?php endif; ?>
         <?php endif; ?>
     </main>
 </div>

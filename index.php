@@ -217,7 +217,49 @@ if (isset($_GET['export'])) {
 $error = '';
 $form = null;
 $formEvidence = [];
-if ($action === 'save-summary' && $tab === 'reports') {
+if ($action === 'clear-report-activities' && $tab === 'reports') {
+    if (!$isAdmin || !validToken()) { http_response_code(403); exit('Akses ditolak.'); }
+    try {
+        if (postString('confirm_month') !== $month || postString('confirm_delete') !== '1') {
+            throw new InvalidArgumentException('Konfirmasi penghapusan periode belum lengkap.');
+        }
+        $lastDate = (new DateTimeImmutable($month.'-01'))->format('Y-m-t');
+        $db->beginTransaction();
+        $query = $db->prepare('SELECT id FROM activities WHERE date BETWEEN ? AND ? FOR UPDATE');
+        $query->execute([$month.'-01',$lastDate]);
+        $ids = $query->fetchAll(PDO::FETCH_COLUMN);
+        $delete = $db->prepare('DELETE FROM activities WHERE id=?');
+        foreach ($ids as $activityId) $delete->execute([$activityId]);
+        $db->commit();
+        $_SESSION['notice']=count($ids).' kegiatan beserta evidennya pada '.$monthName.' berhasil dihapus.';
+        header('Location: '.pageUrl('reports',$month),true,303);
+        exit;
+    } catch (Throwable $ex) {
+        if ($db->inTransaction()) $db->rollBack();
+        $summaryError = $ex instanceof InvalidArgumentException ? $ex->getMessage() : 'Penghapusan gagal. Data tetap tersimpan. Coba kembali.';
+    }
+} elseif ($action === 'import-summary' && $tab === 'reports') {
+    if (!validToken() || !$summaryAvailable) { http_response_code(403); exit('Akses ditolak.'); }
+    try {
+        $upload = $_FILES['report_document'] ?? [];
+        $extension = strtolower(pathinfo($upload['name']??'',PATHINFO_EXTENSION));
+        if (($upload['error']??-1)!==UPLOAD_ERR_OK || ($upload['size']??0)>30*1024*1024 || !in_array($extension,['docx','pdf'],true) || !is_uploaded_file($upload['tmp_name'])) {
+            throw new InvalidArgumentException('Pilih file Word .docx atau PDF maksimal 30 MB.');
+        }
+        require_once __DIR__.'/manual-report-import.php';
+        if ($extension==='pdf') {
+            $activities = activitiesFromReportPdf($upload['tmp_name']);
+            [$added,$skipped] = importPdfActivities($db,$user,$activities,postString('import_category'));
+            $_SESSION['notice']="$added kegiatan diimpor sesuai tanggal PDF. $skipped duplikat dilewati. Pilih periode untuk melihat bulan lainnya. Lampiran gambar dapat ditambahkan melalui Edit kegiatan.";
+            header('Location: '.pageUrl('reports',substr($activities[0]['date'],0,7)),true,303);
+            exit;
+        }
+        $summary = summaryFromReportDocx($upload['tmp_name']);
+        $summaryImported = true;
+        $_SESSION['notice']='Laporan telah dimuat ke ringkasan. Periksa isinya lalu klik Simpan Ringkasan.';
+    } catch (InvalidArgumentException $ex) { $summaryError=$ex->getMessage(); }
+    catch (PDOException $ex) { $summaryError='Impor kegiatan gagal disimpan. Periksa koneksi database lalu coba kembali.'; }
+} elseif ($action === 'save-summary' && $tab === 'reports') {
     if (!validToken() || !$summaryAvailable) { http_response_code(403); exit('Akses ditolak. Muat ulang halaman.'); }
     try {
         $summary = submittedSummary();
